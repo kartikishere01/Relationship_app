@@ -3,10 +3,32 @@ import pandas as pd
 import numpy as np
 import joblib
 
+# Page config MUST be at the top before other Streamlit commands
 st.set_page_config(page_title="Relationship Probability", layout="centered")
 
-xgb = joblib.load("xgb_model.pkl")
-cat = joblib.load("cat_model.pkl")
+# ------ Safe model loader (debug friendly) ------
+
+def safe_load_model(path, name):
+    try:
+        model = joblib.load(path)
+        return model
+    except ModuleNotFoundError as e:
+        # This will show you which Python package is missing
+        st.error(f"While loading {name}, a required Python package is missing: {e}")
+        st.stop()
+    except FileNotFoundError:
+        st.error(f"Could not find the file for {name}: '{path}'. "
+                 "Make sure it is in the same folder as app.py.")
+        st.stop()
+    except Exception as e:
+        st.error(f"Error loading {name} from {path}: {e}")
+        st.stop()
+
+# Load models using the safe loader
+xgb = safe_load_model("xgb_model.pkl", "XGBoost model")
+cat = safe_load_model("cat_model.pkl", "CatBoost model")
+
+# ------ Constants ------
 
 BRANCH_MAP = {
     "BIOTECH": 0,
@@ -53,6 +75,8 @@ DEFAULTS = {
     "F33": 5.0,
 }
 
+# ------ Base CSS ------
+
 base_css = """
 <style>
 body {
@@ -81,6 +105,8 @@ h1, h2, h3, h4, h5, h6 {
 
 st.markdown(base_css, unsafe_allow_html=True)
 
+# ------ Header ------
+
 st.markdown(
     """
     <div style="text-align:center; margin-bottom: 0.5rem;">
@@ -104,6 +130,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# ------ Inputs ------
+
 name = st.text_input("Enter your Name", placeholder="Kartik, Priya, etc.")
 
 st.markdown(
@@ -123,6 +151,7 @@ with col2:
     branch_name = st.selectbox("Branch (F5)", list(BRANCH_MAP.keys()))
     social_score = st.slider("Social vibe score (F6)", min_value=0, max_value=10, value=5)
 
+# Prepare input row
 input_row = DEFAULTS.copy()
 input_row["F1"] = float(age)
 input_row["F2"] = float(height)
@@ -138,15 +167,19 @@ predict_btn = st.button("Calculate my relationship probability 💘")
 
 prob = None
 
-if predict_btn:
-    if not name.strip():
-        name_display = "You"
-    else:
-        name_display = name.strip()
+# ------ Prediction and background color logic ------
 
-    p1 = xgb.predict(input_df)[0]
-    p2 = cat.predict(input_df)[0]
-    prob = 0.6 * p1 + 0.4 * p2
+if predict_btn:
+    name_display = name.strip() if name and name.strip() else "You"
+
+    try:
+        p1 = xgb.predict(input_df)[0]
+        p2 = cat.predict(input_df)[0]
+    except Exception as e:
+        st.error(f"Error while predicting with the models: {e}")
+        st.stop()
+
+    prob = 0.6 * float(p1) + 0.4 * float(p2)
     prob = float(np.clip(prob, 0, 100))
 
     if prob < 20:
@@ -198,6 +231,8 @@ if predict_btn:
         unsafe_allow_html=True,
     )
 
+    # ------ Messages based on probability ------
+
     if prob >= 80:
         st.markdown(
             f"""
@@ -237,7 +272,7 @@ if predict_btn:
         st.markdown(
             f"""
             <p style='text-align:center; font-size:1.05rem; color:#fef9c3; margin-top:0.5rem;'>
-                {name_display}, 50–50 ka scene hai, thoda effort doge toh story ban sakti hai. 🙂
+                {name_display}, 50–50 ka scene hai, thoda effort doge toh story ban sakti hai. 🙂 
             </p>
             """,
             unsafe_allow_html=True,
@@ -254,7 +289,7 @@ if predict_btn:
         st.markdown(
             f"""
             <p style='text-align:center; font-size:1.05rem; color:#fed7aa; margin-top:0.5rem;'>
-                {name_display}, scene weak hai, par hopeless nahi. Work on yourself, baaki life dekh legi. 🙂
+                {name_display}, scene weak hai, par hopeless nahi. Work on yourself, baaki life dekh legi. 🙂 
             </p>
             """,
             unsafe_allow_html=True,
@@ -285,6 +320,8 @@ if predict_btn:
             unsafe_allow_html=True,
         )
 
+# ------ Color legend ------
+
 st.markdown(
     """
     <div style="margin-top:2.5rem;">
@@ -309,6 +346,8 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# ------ Footer ------
 
 st.markdown(
     """
